@@ -84,7 +84,7 @@
  function loadApp() {
   return new Promise((resolve,reject)=>{
    const script=document.createElement("script");
-   script.src="app.js";
+   script.src="app.js?v=wx-question-view";
    script.onload=resolve;
    script.onerror=reject;
    document.head.append(script);
