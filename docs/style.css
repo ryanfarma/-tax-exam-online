@@ -10,5 +10,6 @@
 .login-panel label{display:block;margin:12px 0;font-weight:600}
 .login-panel input{width:100%;padding:10px 12px;margin-top:4px;border:1px solid #ced9e5;border-radius:9px;font:inherit}
 .login-panel button{width:100%}
+.wx-choice{padding:16px;border-radius:9px;background:#edf7f4;white-space:pre-wrap;overflow-wrap:anywhere}
 #login-message{margin:12px 0 0;color:#526579}
 @media(max-width:740px){button,.button,select{min-height:44px}.top{flex-wrap:wrap}.top-actions{gap:6px}.choices{gap:8px}.marks button{min-height:44px}#progress{position:sticky;top:0;z-index:1;background:#f3f6fa}.question{padding:16px}.stem{font-size:17px}}

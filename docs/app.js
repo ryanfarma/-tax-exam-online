@@ -7,11 +7,12 @@ const modes = {
  review:["빠른 회독","기본·○ 문항의 정답과 해설 확인"],
  expand:["△ 재평가","보류 문제를 ○로 편입하거나 손절"],
  dropped:["손절 문항","손절한 문제를 다시 보고 △로 복구"],
+ wx:["WX 회독","선지별 기억 체크 · 1-2-7 복습"],
  exam:["80분 실전","30분 + 50분, 마킹과 교시별 채점"]
 };
 const letters = "①②③④⑤";
 const ids = new Set(QUESTIONS.map(q=>q.id));
-let records = clean(window.taxExamSync.initialRecords);
+let records;
 let mode = "scan";
 let session;
 let audio;
@@ -23,6 +24,9 @@ function clean(value) {
   if (!ids.has(id) || !item || !["new","base","hold","circle","drop"].includes(item.status)) continue;
   const num = key => Number.isFinite(item[key]) && item[key] >= 0 ? item[key] : 0;
   result[id] = {status:item.status, views:num("views"), seconds:num("seconds"), attempts:num("attempts"), correct:num("correct")};
+  if (Array.isArray(item.wx)) {
+   result[id].wx = Array.from({length:5}, (_, index) => cleanWx(item.wx[index]));
+  }
  }
  return result;
 }
@@ -56,12 +60,77 @@ function eligible(q) {
  return mode==="exam" || (mode==="scan" && s==="new") ||
   (mode==="review" && ["base","circle"].includes(s)) || (mode==="expand" && s==="hold") || (mode==="dropped" && s==="drop");
 }
+const wxPhases = {
+ first:"1순환 · 1일 차", second:"1순환 · 2일 차", seventh:"1순환 · 7일 차",
+ cycle2:"2순환 · 1일 차", cycle3:"3순환 · 1일 차", cycle4:"4순환 · 재점검",
+ nextDay:"2·3순환 · 2일 차", final:"시험 직전 · ✓✓", excluded:"X · 제외 선지"
+};
+const wxMarks=["무표시","✓","✓✓"];
+const wxInterval=20;
+function cleanWx(entry) {
+ if (!entry || !wxMarks[entry.mark] || !Number.isInteger(entry.mark) ||
+     !["second","seventh","cycle2","cycle3","cycle4","nextDay"].includes(entry.phase) ||
+     !Number.isInteger(entry.due) || !Number.isInteger(entry.first) ||
+     (entry.phase==="nextDay" && !["cycle3","cycle4"].includes(entry.after))) return null;
+ return {
+  mark:entry.mark, phase:entry.phase, due:entry.due, first:entry.first,
+  after:entry.phase==="nextDay"?entry.after:undefined,
+  excluded:entry.excluded===true, unseen:entry.excluded===true && entry.unseen===true
+ };
+}
+function wxToday() {
+ const date=new Date(Date.now());
+ return Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000;
+}
+function wxEntry(q,index) { return records[q.id]?.wx?.[index]; }
+function wxQueues(pool, today=wxToday()) {
+ const queues=Object.fromEntries(Object.keys(wxPhases).map(phase=>[phase,[]]));
+ for (const q of pool) {
+  q.choices.forEach((_,index)=>{
+   const entry=wxEntry(q,index);
+   const ticket={q,index};
+   if (entry?.excluded) {
+    queues.excluded.push(ticket);
+   } else if (!entry) {
+    queues.first.push(ticket);
+   } else {
+    if (entry.due<=today) queues[entry.phase].push(ticket);
+    if (entry.mark===2) queues.final.push(ticket);
+   }
+  });
+ }
+ return queues;
+}
+function wxTransition(entry, phase, knows, today) {
+ if (phase==="first") return {mark:knows?0:1,phase:knows?"cycle4":"second",first:today,due:today+(knows?wxInterval:1)};
+ if (phase==="second") return {...entry,phase:"seventh",due:entry.first+6};
+ if (phase==="seventh") return {...entry,mark:knows?1:2,phase:knows?"cycle3":"cycle2",due:today};
+ if (phase==="nextDay") return {...entry,phase:entry.after,due:entry.due+wxInterval-1};
+ if (phase==="cycle2" && knows) return {...entry,mark:0,phase:"cycle4",due:today+wxInterval};
+ if (phase==="cycle4") return {...entry,mark:knows?0:2,phase:knows?"cycle4":"cycle3",due:today+wxInterval};
+ if (knows) return {...entry,mark:1,phase:"cycle3",due:today+wxInterval};
+ return {...entry,mark:2,phase:"nextDay",after:phase==="cycle2"?"cycle3":"cycle4",due:today+1};
+}
+function setupWx(pool) {
+ const select=$("wx-phase");
+ const today=wxToday();
+ const queues=wxQueues(pool,today);
+ setOptions(select,Object.entries(wxPhases).map(([phase,label])=>[phase,label+" ("+queues[phase].length+")"]));
+ const pending=pool.flatMap(q=>q.choices.map((_,i)=>wxEntry(q,i)))
+  .filter(entry=>entry && !entry.excluded && entry.due>today);
+ const next=pending.reduce((earliest,entry)=>Math.min(earliest,entry.due),Infinity);
+ $("scope").textContent=queues[select.value].length+"선지 · "+pool.length+"문항 범위"+
+  (Number.isFinite(next)?" · 다음 예약 "+new Date(next*86400000).toISOString().slice(0,10):"");
+ $("start").disabled=!queues[select.value].length;
+}
 function setup(refreshYears=true) {
  const exam=mode==="exam";
  $("subject-field").hidden=exam;
  $("part-field").hidden=exam || $("subject").value!==subjects[3];
  $("period-field").hidden=!exam;
  $("blind-field").hidden=!["review","expand","dropped"].includes(mode);
+ $("wx-field").hidden=mode!=="wx";
+ $("stats").hidden=mode==="wx";
  if (refreshYears) {
   const years=[...new Set(filtered(true).map(q=>q.year).filter(Boolean))].sort((a,b)=>b-a);
   setOptions($("year"),[...(!exam?[["","전체 연도"]]:[]),...years.map(y=>[y,y+"년"])]);
@@ -69,6 +138,11 @@ function setup(refreshYears=true) {
  for (const node of $("modes").children) node.setAttribute("aria-pressed",String(node.dataset.mode===mode));
  const pool=filtered(), count=pool.filter(eligible).length;
  renderWeakness(pool);
+ if (mode==="wx") {
+  $("export-questions").hidden=true;
+  setupWx(pool);
+  return;
+ }
  const parts=exam?periods[+$("period").value]:[];
  const counts=parts.map(s=>pool.filter(q=>q.subject===s).length);
  const hasBoth=counts.every(Boolean);
@@ -147,6 +221,18 @@ function showHome() {
  void window.taxExamSync.refresh();
 }
 function start(selected) {
+ if (mode==="wx") {
+  const phase=$("wx-phase").value;
+  const tickets=wxQueues(filtered())[phase];
+  if (!tickets.length) return;
+  session={mode,phase,tickets,index:0,revealed:false};
+  $("setup").hidden=true;
+  $("session").hidden=false;
+  $("home").hidden=false;
+  notify("");
+  renderWx();
+  return;
+ }
  const pool=(selected || filtered()).filter(eligible);
  if (!pool.length) return;
  const exam=mode==="exam";
@@ -224,6 +310,65 @@ function markAnswer() {
 function decorated(node,text) {
  const pieces=text.split(/(옳지\s*않은|옳은\s*것|해당하지\s*않는|할 수 있다|하여야 한다|제척기간|기산일)/g);
  pieces.forEach((s,i)=>node.append(i%2?element("mark",s):document.createTextNode(s)));
+}
+function advanceWx(action) {
+ const {q,index}=session.tickets[session.index];
+ const previous=wxEntry(q,index);
+ if (action!=="skip" && session.phase!=="final") {
+  const row=records[q.id] ||= {status:"new",views:0,seconds:0,attempts:0,correct:0};
+  row.wx ||= Array(5).fill(null);
+  if (action==="exclude") {
+   row.wx[index]={...(previous || wxTransition(null,"first",true,wxToday())),excluded:true,unseen:!previous};
+  } else if (action==="restore") {
+   row.wx[index]=previous.unseen?null:{...previous,excluded:false};
+  } else {
+   row.wx[index]=wxTransition(previous,session.phase,action==="known",wxToday());
+  }
+  save();
+ }
+ session.index++;
+ session.revealed=false;
+ if (session.index===session.tickets.length) {
+  session.done=true;
+  $("progress").replaceChildren();
+  $("question").replaceChildren(element("h2","WX 학습 완료"),button("학습 홈",showHome,"primary"));
+  return;
+ }
+ renderWx();
+}
+function renderWx() {
+ const {q,index}=session.tickets[session.index];
+ const entry=wxEntry(q,index);
+ const excluded=session.phase==="excluded";
+ const final=session.phase==="final";
+ $("side").hidden=true;
+ $("progress").replaceChildren(element("div",(session.index+1)+" / "+session.tickets.length+" · "+wxPhases[session.phase],"pace"));
+ const panel=$("question");
+ panel.replaceChildren(element("div",[q.subject,q.year && q.year+"년",q.chapter,entry?.excluded?"X":entry?wxMarks[entry.mark]:"미학습"].filter(Boolean).join(" · "),"meta"),
+  element("p",q.stem,"stem"),element("p",letters[index]+" "+q.choices[index],"wx-choice"));
+ if (session.revealed) {
+  const choices=element("ol",undefined,"choices");
+  q.choices.forEach((choice,i)=>choices.append(element("li",letters[i]+" "+choice,q.answer.includes(i)?"correct":"")));
+  panel.append(choices,element("strong","문항 정답 "+q.answer.map(i=>letters[i]).join(", ")),
+   element("div",q.explanation || "수록된 해설이 없습니다.","explanation"));
+ }
+ const actions=element("div",undefined,"actions");
+ actions.append(button(session.revealed?"원문·해설 접기":"원문·해설 보기",()=>{
+  session.revealed=!session.revealed;
+  renderWx();
+ }));
+ if (excluded) {
+  actions.append(button("X 해제",()=>advanceWx("restore"),"primary"),button("다음",()=>advanceWx("skip")));
+ } else if (final) {
+  actions.append(button("다음",()=>advanceWx("skip"),"primary"));
+ } else if (["second","nextDay"].includes(session.phase)) {
+  actions.append(button("복습 완료",()=>advanceWx("known"),"primary"),
+   button("중복 X",()=>advanceWx("exclude")));
+ } else {
+  actions.append(button("기억남",()=>advanceWx("known"),"primary"),
+   button("모름",()=>advanceWx("unknown")),button("중복 X",()=>advanceWx("exclude")));
+ }
+ panel.append(actions);
 }
 function render() {
  const q=current(), exam=session.exam, review=session.mode==="review", phase=session.index<session.split?0:1;
@@ -436,6 +581,7 @@ for (const [key,[title,desc]] of Object.entries(modes)) {
 setOptions($("subject"),subjects.map(s=>[s,s]));
 for (const id of ["subject","part","period"]) $(id).onchange=()=>setup();
 $("year").onchange=()=>setup(false);
+$("wx-phase").onchange=()=>setup(false);
 $("total").textContent=QUESTIONS.length.toLocaleString();
 $("start").onclick=()=>start();
 $("home").onclick=showHome;
@@ -460,6 +606,7 @@ $("restore").onchange=async event=>{
 document.addEventListener("keydown",event=>{
  if (!session || session.done || event.repeat || event.ctrlKey || event.metaKey || event.altKey ||
      event.target.closest("input, textarea, select, summary, [contenteditable]")) return;
+ if (session.mode==="wx") return;
  const key=event.key.toLowerCase();
  let action;
  if (/^[1-5]$/.test(key)) action=()=>choose(+key-1);
@@ -482,6 +629,7 @@ document.addEventListener("keydown",event=>{
  }
  if (action) {event.preventDefault();action();}
 });
+records=clean(window.taxExamSync.initialRecords);
 window.taxExamSync.connect(incoming=>{
  records=clean(incoming);
  setup(false);
