@@ -10,6 +10,12 @@
 .login-panel label{display:block;margin:12px 0;font-weight:600}
 .login-panel input{width:100%;padding:10px 12px;margin-top:4px;border:1px solid #ced9e5;border-radius:9px;font:inherit}
 .login-panel button{width:100%}
-.wx-choice{padding:16px;border-radius:9px;background:#edf7f4;white-space:pre-wrap;overflow-wrap:anywhere}
+.wx-choices{display:grid;gap:8px;list-style:none;padding:0}
+.wx-choice{display:grid;grid-template-columns:3.5rem minmax(0,1fr);gap:8px;align-items:start;padding:10px;border:1px solid #dce5ee;border-radius:9px}
+.wx-target{background:#edf7f4;border-color:#b8ded1}
+.wx-mark{font-size:13px;font-weight:700;text-align:center;color:#145947;background:#fff;border-radius:6px;padding:3px}
+.wx-text{white-space:pre-wrap;overflow-wrap:anywhere}
+.wx-controls{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.wx-controls button{font-size:13px;padding:3px 8px}
 #login-message{margin:12px 0 0;color:#526579}
 @media(max-width:740px){button,.button,select{min-height:44px}.top{flex-wrap:wrap}.top-actions{gap:6px}.choices{gap:8px}.marks button{min-height:44px}#progress{position:sticky;top:0;z-index:1;background:#f3f6fa}.question{padding:16px}.stem{font-size:17px}}

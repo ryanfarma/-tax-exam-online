@@ -225,7 +225,12 @@ function start(selected) {
   const phase=$("wx-phase").value;
   const tickets=wxQueues(filtered())[phase];
   if (!tickets.length) return;
-  session={mode,phase,tickets,index:0,revealed:false};
+  const questions=new Map();
+  for (const {q,index} of tickets) {
+   if (!questions.has(q.id)) questions.set(q.id,{q,targets:new Set()});
+   questions.get(q.id).targets.add(index);
+  }
+  session={mode,phase,questions:[...questions.values()],index:0,revealed:false,resolved:new Set()};
   $("setup").hidden=true;
   $("session").hidden=false;
   $("home").hidden=false;
@@ -311,24 +316,28 @@ function decorated(node,text) {
  const pieces=text.split(/(옳지\s*않은|옳은\s*것|해당하지\s*않는|할 수 있다|하여야 한다|제척기간|기산일)/g);
  pieces.forEach((s,i)=>node.append(i%2?element("mark",s):document.createTextNode(s)));
 }
-function advanceWx(action) {
- const {q,index}=session.tickets[session.index];
+function markWx(index,action) {
+ const {q,targets}=session.questions[session.index];
+ if (!targets.has(index) || session.resolved.has(index)) return;
  const previous=wxEntry(q,index);
- if (action!=="skip" && session.phase!=="final") {
-  const row=records[q.id] ||= {status:"new",views:0,seconds:0,attempts:0,correct:0};
-  row.wx ||= Array(5).fill(null);
-  if (action==="exclude") {
-   row.wx[index]={...(previous || wxTransition(null,"first",true,wxToday())),excluded:true,unseen:!previous};
-  } else if (action==="restore") {
-   row.wx[index]=previous.unseen?null:{...previous,excluded:false};
-  } else {
-   row.wx[index]=wxTransition(previous,session.phase,action==="known",wxToday());
-  }
-  save();
+ const row=records[q.id] ||= {status:"new",views:0,seconds:0,attempts:0,correct:0};
+ row.wx ||= Array(5).fill(null);
+ if (action==="exclude") {
+  row.wx[index]={...(previous || wxTransition(null,"first",true,wxToday())),excluded:true,unseen:!previous};
+ } else if (action==="restore") {
+  row.wx[index]=previous.unseen?null:{...previous,excluded:false};
+ } else {
+  row.wx[index]=wxTransition(previous,session.phase,action==="known",wxToday());
  }
+ save();
+ session.resolved.add(index);
+ renderWx();
+}
+function advanceWx() {
  session.index++;
+ session.resolved.clear();
  session.revealed=false;
- if (session.index===session.tickets.length) {
+ if (session.index===session.questions.length) {
   session.done=true;
   $("progress").replaceChildren();
   $("question").replaceChildren(element("h2","WX 학습 완료"),button("학습 홈",showHome,"primary"));
@@ -337,37 +346,58 @@ function advanceWx(action) {
  renderWx();
 }
 function renderWx() {
- const {q,index}=session.tickets[session.index];
- const entry=wxEntry(q,index);
+ const {q,targets}=session.questions[session.index];
  const excluded=session.phase==="excluded";
  const final=session.phase==="final";
  $("side").hidden=true;
- $("progress").replaceChildren(element("div",(session.index+1)+" / "+session.tickets.length+" · "+wxPhases[session.phase],"pace"));
+ $("progress").replaceChildren(element("div",(session.index+1)+" / "+session.questions.length+"문항 · "+wxPhases[session.phase],"pace"));
  const panel=$("question");
- panel.replaceChildren(element("div",[q.subject,q.year && q.year+"년",q.chapter,entry?.excluded?"X":entry?wxMarks[entry.mark]:"미학습"].filter(Boolean).join(" · "),"meta"),
-  element("p",q.stem,"stem"),element("p",letters[index]+" "+q.choices[index],"wx-choice"));
+ panel.replaceChildren(element("div",[q.subject,q.year && q.year+"년",q.chapter].filter(Boolean).join(" · "),"meta"),
+  element("p",q.stem,"stem"));
+ const choices=element("ol",undefined,"wx-choices");
+ q.choices.forEach((choice,index)=>{
+  const entry=wxEntry(q,index);
+  const target=targets.has(index);
+  const item=element("li",undefined,"wx-choice"+(target?" wx-target":""));
+  const mark=element("span",entry?.excluded?"X":entry ? wxMarks[entry.mark] : "미학습","wx-mark");
+  const detail=element("div",undefined,"wx-detail");
+  const correct=session.revealed && q.answer.includes(index);
+  detail.append(element("div",letters[index]+" "+choice,correct?"wx-text correct":"wx-text"));
+  if (target) {
+   const controls=element("div",undefined,"wx-controls");
+   const add=(label,action)=>{
+    const control=button(label,()=>markWx(index,action));
+    control.setAttribute("aria-label",letters[index]+" "+label);
+    controls.append(control);
+   };
+   if (session.resolved.has(index)) controls.append(element("span","기록됨","hint"));
+   else if (excluded) add("X 해제","restore");
+   else if (final) controls.append(element("span","시험 직전 복습 대상","hint"));
+   else {
+    if (["second","nextDay"].includes(session.phase)) add("복습 완료","known");
+    else {
+     add("기억남","known");
+     add("모름","unknown");
+    }
+    add("중복 X","exclude");
+   }
+   detail.append(controls);
+  }
+  item.append(mark,detail);
+  choices.append(item);
+ });
+ panel.append(choices);
  if (session.revealed) {
-  const choices=element("ol",undefined,"choices");
-  q.choices.forEach((choice,i)=>choices.append(element("li",letters[i]+" "+choice,q.answer.includes(i)?"correct":"")));
-  panel.append(choices,element("strong","문항 정답 "+q.answer.map(i=>letters[i]).join(", ")),
+  panel.append(element("strong","문항 정답 "+q.answer.map(i=>letters[i]).join(", ")),
    element("div",q.explanation || "수록된 해설이 없습니다.","explanation"));
  }
  const actions=element("div",undefined,"actions");
- actions.append(button(session.revealed?"원문·해설 접기":"원문·해설 보기",()=>{
+ actions.append(button(session.revealed?"정답·해설 접기":"정답·해설 보기",()=>{
   session.revealed=!session.revealed;
   renderWx();
  }));
- if (excluded) {
-  actions.append(button("X 해제",()=>advanceWx("restore"),"primary"),button("다음",()=>advanceWx("skip")));
- } else if (final) {
-  actions.append(button("다음",()=>advanceWx("skip"),"primary"));
- } else if (["second","nextDay"].includes(session.phase)) {
-  actions.append(button("복습 완료",()=>advanceWx("known"),"primary"),
-   button("중복 X",()=>advanceWx("exclude")));
- } else {
-  actions.append(button("기억남",()=>advanceWx("known"),"primary"),
-   button("모름",()=>advanceWx("unknown")),button("중복 X",()=>advanceWx("exclude")));
- }
+ const last=session.index+1===session.questions.length;
+ actions.append(button(last?"학습 마치기":"다음 문항",advanceWx,"primary"));
  panel.append(actions);
 }
 function render() {
