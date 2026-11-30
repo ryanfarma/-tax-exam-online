@@ -1,10 +1,30 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>세무사 1차 기출 연습실</title><link rel="stylesheet" href="style.css?v=wx-question-view"><script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script defer src="config.js"></script><script defer src="online.js?v=wx-question-view"></script></head>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>세무사 1차 기출 연습실</title><link rel="stylesheet" href="style.css?v=wx-question-view"><script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script defer src="config.js"></script><script defer src="online.js?v=exam-recommendation"></script></head>
 <body><main id="lock-screen"><section class="panel login-panel"><h1>세무사 1차 기출 연습실</h1><form id="login-form">
 <label>이메일<input id="login-email" type="email" autocomplete="username" required></label>
 <label>비밀번호<input id="login-password" type="password" autocomplete="current-password" required></label>
 <button id="login-submit" class="primary">로그인</button><p id="login-message" role="status"></p></form></section></main><div id="app-shell" hidden><header class="top"><div class="brand"><span class="logo">稅</span><div><strong>기출 연습실</strong><small>세무사 1차</small></div></div><div class="top-actions"><button id="home" hidden>학습 홈</button><button id="sync-now">동기화</button><button id="adopt-cloud" hidden>서버 기록 불러오기</button><button id="logout">로그아웃</button><button id="backup">기록 내보내기</button><label class="button">기록 불러오기<input id="restore" type="file" accept=".json" hidden></label></div></header>
 <main><p id="sync-status" class="hint" role="status"></p><div id="notice" role="status"></div><section id="setup"><div class="intro"><div><h1>세무사 1차 기출 연습실</h1><p>빠르게 분류하고, 반복하고, 교시별로 시간을 맞춰 푸세요.</p></div><div class="total"><strong id="total"></strong><span>수록 문항</span></div></div>
+<section id="resume-exam" class="panel weakness" aria-labelledby="resume-title" hidden>
+<h2 id="resume-title">진행 중인 실전 교시</h2>
+<p id="resume-summary" class="hint"></p>
+<p class="hint">브라우저를 닫아도 시험 시간은 계속 흐릅니다.</p>
+<button id="resume-start" class="primary">실전 이어서 풀기</button>
+</section>
+<section class="panel weakness" aria-labelledby="daily-title">
+<h2 id="daily-title">오늘의 학습</h2>
+<p id="daily-summary" class="hint"></p>
+<button id="daily-start" class="primary" disabled>오늘 복습 시작</button>
+</section>
+<section class="panel weakness" aria-labelledby="exam-recommendation-title">
+<h2 id="exam-recommendation-title">실전 오답 추천</h2>
+<p id="exam-recommendation-summary" class="hint"></p>
+<button id="exam-recommendation-start" class="primary" disabled>최근 실전 오답 다시 풀기</button>
+</section>
+<details class="panel weakness" id="exam-history">
+<summary><strong>실전 응시 이력</strong></summary>
+<div id="exam-history-list"></div>
+</details>
 <div class="grid"><div class="panel"><h2>학습 방식</h2><div id="modes" class="modes"></div></div>
 <div class="panel settings"><h2>출제 범위</h2><label id="subject-field">과목<select id="subject"></select></label><label id="part-field" hidden>회계 분류<select id="part"><option value="">전체</option><option>중급재무회계</option><option>원가관리회계</option></select></label><label id="period-field" hidden>교시<select id="period"><option value="0">1교시 · 재정학 30분 + 세법학개론 50분</option><option value="1">2교시 · 행정소송법 30분 + 회계학개론 50분</option></select></label><label>연도<select id="year"></select></label><label id="wx-field" hidden>WX 복습 단계<select id="wx-phase"></select></label><label id="blind-field" class="check"><input type="checkbox" id="blind"> 해설 숨기기</label><p id="scope"></p><button class="primary" id="start">학습 시작</button><button id="export-questions" hidden>문제·정답·해설 다운로드 (.md)</button></div></div>
 <div class="stats" id="stats"></div><section class="panel weakness" id="weakness" hidden></section></section><section id="session" hidden><div id="progress"></div><div class="work"><article class="panel question" id="question"></article><aside class="panel side" id="side"></aside></div></section></main></div></body></html>

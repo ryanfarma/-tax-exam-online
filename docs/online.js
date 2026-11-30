@@ -84,7 +84,7 @@
  function loadApp() {
   return new Promise((resolve,reject)=>{
    const script=document.createElement("script");
-   script.src="app.js?v=wx-question-view";
+   script.src="app.js?v=exam-recommendation";
    script.onload=resolve;
    script.onerror=reject;
    document.head.append(script);
@@ -105,9 +105,23 @@
   if (draft?.id===currentWrite) { draft=null; keepDraft(); }
   if (draft && (draft.revision!==revision || draft.baseWrite!==currentWrite)) setConflict();
   window.QUESTIONS=questions;
+  const examKey="tax-exam-online:exam:"+user.id;
   window.taxExamSync={
    initialRecords:draft?.records || cloud.records,
    save:stage,
+   readExam() {
+    try { return JSON.parse(localStorage.getItem(examKey) || "null"); }
+    catch { return null; }
+   },
+   writeExam(exam,expectedId) {
+    try {
+     const current=this.readExam();
+     if ((current?.examId ?? null)!==expectedId) return false;
+     if (exam) localStorage.setItem(examKey,JSON.stringify(exam));
+     else localStorage.removeItem(examKey);
+     return true;
+    } catch { return false; }
+   },
    connect(callback,isHome,isFinished) { applyRecords=callback; canPull=isHome; canLogout=isFinished; },
    refresh
   };
